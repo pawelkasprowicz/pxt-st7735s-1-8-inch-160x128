@@ -5,104 +5,522 @@ basic.pause(2000)
 
 serial.writeLine("==============================")
 serial.writeLine("ST7735S 1.8 160x128")
-serial.writeLine("LIBRARY TEST v0.0.1")
+serial.writeLine("GEOMETRY TEST v0.0.2")
 serial.writeLine("==============================")
 
 led.enable(false)
 
-let start = input.runningTime()
-
 LCD18.initialize()
 
 serial.writeLine("INIT OK")
-serial.writeLine("INIT TIME: " + (input.runningTime() - start) + " ms")
-serial.writeLine("DEFAULT SPI: 16 MHz")
-serial.writeLine("WIDTH: " + LCD18.screenWidth())
-serial.writeLine("HEIGHT: " + LCD18.screenHeight())
+
+let start = 0
 
 // ========================================
-// TEST 1 - SRAM
+// TEST 1 - LINES
 // ========================================
 
 serial.writeLine("------------------------------")
-serial.writeLine("TEST 1: SRAM")
+serial.writeLine("TEST 1: LINES")
 
-if (LCD18.testMemory()) {
-    serial.writeLine("SRAM TEST: OK")
-} else {
-    serial.writeLine("SRAM TEST: ERROR")
-}
+LCD18.clear(LCDTarget.Screen)
 
-// ========================================
-// TEST 2 - LCD COLORS
-// ========================================
+start = input.runningTime()
 
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 2: LCD COLORS")
-
-let colors = [
+LCD18.line(
+    0, 0, 159, 127,
     LCDColor.Red,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.line(
+    159, 0, 0, 127,
     LCDColor.Green,
-    LCDColor.Blue,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.line(
+    0, 64, 159, 64,
     LCDColor.White,
-    LCDColor.Black
-]
+    LCDTarget.Screen,
+    3
+)
 
-let names = [
-    "RED",
-    "GREEN",
-    "BLUE",
-    "WHITE",
-    "BLACK"
-]
+LCD18.line(
+    80, 0, 80, 127,
+    LCDColor.Yellow,
+    LCDTarget.Screen,
+    5
+)
 
-for (let i = 0; i < colors.length; i++) {
+serial.writeLine(
+    "LINES TIME: " +
+    (input.runningTime() - start) + " ms"
+)
 
-    start = input.runningTime()
-
-    LCD18.fill(LCDTarget.Screen, colors[i])
-
-    serial.writeLine(
-        names[i] + ": " +
-        (input.runningTime() - start) + " ms"
-    )
-
-    basic.pause(1000)
-}
+basic.pause(3000)
 
 // ========================================
-// TEST 3 - THREE MEMORIES
+// TEST 2 - RECTANGLES
 // ========================================
 
 serial.writeLine("------------------------------")
-serial.writeLine("TEST 3: THREE MEMORIES")
+serial.writeLine("TEST 2: RECTANGLES")
+
+LCD18.clear(LCDTarget.Screen)
 
 start = input.runningTime()
 
-LCD18.fill(LCDTarget.Memory1, LCDColor.Red)
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    5, 5,
+    65, 45,
+    LCDShapeFill.Outline,
+    LCDColor.White,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Screen,
+    1,
+    0
+)
+
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    85, 5,
+    65, 45,
+    LCDShapeFill.Filled,
+    LCDColor.Red,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Screen,
+    1,
+    0
+)
+
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    5, 65,
+    65, 45,
+    LCDShapeFill.Outline,
+    LCDColor.Green,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Screen,
+    4,
+    10
+)
+
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    85, 65,
+    65, 45,
+    LCDShapeFill.Filled,
+    LCDColor.Blue,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Screen,
+    1,
+    12
+)
 
 serial.writeLine(
-    "MEMORY 1 WRITE: " +
+    "RECTANGLES TIME: " +
+    (input.runningTime() - start) + " ms"
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 3 - SQUARES
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 3: SQUARES")
+
+LCD18.clear(LCDTarget.Screen)
+
+start = input.runningTime()
+
+LCD18.rectangle(
+    LCDRectangleType.Square,
+    40, 64,
+    50, 20,
+    LCDShapeFill.Outline,
+    LCDColor.Yellow,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    3,
+    0
+)
+
+LCD18.rectangle(
+    LCDRectangleType.Square,
+    120, 64,
+    50, 10,
+    LCDShapeFill.Filled,
+    LCDColor.Cyan,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1,
+    8
+)
+
+serial.writeLine(
+    "SQUARES TIME: " +
+    (input.runningTime() - start) + " ms"
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 4 - CIRCLES
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 4: CIRCLES")
+
+LCD18.clear(LCDTarget.Screen)
+
+start = input.runningTime()
+
+LCD18.ellipse(
+    LCDEllipseType.Circle,
+    40, 32,
+    25, 10,
+    LCDShapeFill.Outline,
+    LCDColor.White,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Circle,
+    120, 32,
+    25, 10,
+    LCDShapeFill.Filled,
+    LCDColor.Red,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Circle,
+    40, 95,
+    25, 10,
+    LCDShapeFill.Outline,
+    LCDColor.Green,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    5
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Circle,
+    120, 95,
+    25, 10,
+    LCDShapeFill.Filled,
+    LCDColor.Blue,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+serial.writeLine(
+    "CIRCLES TIME: " +
+    (input.runningTime() - start) + " ms"
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 5 - ELLIPSES
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 5: ELLIPSES")
+
+LCD18.clear(LCDTarget.Screen)
+
+start = input.runningTime()
+
+LCD18.ellipse(
+    LCDEllipseType.Ellipse,
+    40, 32,
+    35, 20,
+    LCDShapeFill.Outline,
+    LCDColor.Yellow,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Ellipse,
+    120, 32,
+    35, 20,
+    LCDShapeFill.Filled,
+    LCDColor.Magenta,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Ellipse,
+    40, 95,
+    20, 28,
+    LCDShapeFill.Outline,
+    LCDColor.Green,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    4
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Ellipse,
+    120, 95,
+    20, 28,
+    LCDShapeFill.Filled,
+    LCDColor.Cyan,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+serial.writeLine(
+    "ELLIPSES TIME: " +
+    (input.runningTime() - start) + " ms"
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 6 - TRIANGLES
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 6: TRIANGLES")
+
+LCD18.clear(LCDTarget.Screen)
+
+start = input.runningTime()
+
+LCD18.triangle(
+    40, 5,
+    5, 55,
+    75, 55,
+    LCDShapeFill.Outline,
+    LCDColor.White,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.triangle(
+    120, 5,
+    85, 55,
+    155, 55,
+    LCDShapeFill.Filled,
+    LCDColor.Red,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.triangle(
+    40, 65,
+    5, 120,
+    75, 120,
+    LCDShapeFill.Outline,
+    LCDColor.Green,
+    LCDTarget.Screen,
+    4
+)
+
+LCD18.triangle(
+    85, 65,
+    155, 65,
+    120, 120,
+    LCDShapeFill.Filled,
+    LCDColor.Yellow,
+    LCDTarget.Screen,
+    1
+)
+
+serial.writeLine(
+    "TRIANGLES TIME: " +
+    (input.runningTime() - start) + " ms"
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 7 - SCREEN CLIPPING
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 7: CLIPPING")
+
+LCD18.clear(LCDTarget.Screen)
+
+start = input.runningTime()
+
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    -20, -20,
+    60, 60,
+    LCDShapeFill.Filled,
+    LCDColor.Red,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Screen,
+    1,
+    0
+)
+
+LCD18.ellipse(
+    LCDEllipseType.Circle,
+    159, 127,
+    40, 40,
+    LCDShapeFill.Filled,
+    LCDColor.Green,
+    LCDShapeAnchor.Center,
+    LCDTarget.Screen,
+    1
+)
+
+LCD18.line(
+    -30, 64,
+    190, 64,
+    LCDColor.White,
+    LCDTarget.Screen,
+    3
+)
+
+serial.writeLine(
+    "CLIPPING TIME: " +
+    (input.runningTime() - start) + " ms"
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 8 - GEOMETRY IN SRAM
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 8: GEOMETRY IN SRAM")
+
+LCD18.clear(LCDTarget.Memory1)
+LCD18.clear(LCDTarget.Memory2)
+LCD18.clear(LCDTarget.Memory3)
+
+LCD18.fill(
+    LCDTarget.Screen,
+    LCDColor.Blue
+)
+
+start = input.runningTime()
+
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    10, 10,
+    40, 40,
+    LCDShapeFill.Filled,
+    LCDColor.Red,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Memory1,
+    1,
+    5
+)
+
+serial.writeLine(
+    "MEMORY 1 RECTANGLE: " +
     (input.runningTime() - start) + " ms"
 )
 
 start = input.runningTime()
 
-LCD18.fill(LCDTarget.Memory2, LCDColor.Green)
+LCD18.ellipse(
+    LCDEllipseType.Circle,
+    80, 64,
+    20, 20,
+    LCDShapeFill.Filled,
+    LCDColor.Green,
+    LCDShapeAnchor.Center,
+    LCDTarget.Memory2,
+    1
+)
 
 serial.writeLine(
-    "MEMORY 2 WRITE: " +
+    "MEMORY 2 CIRCLE: " +
     (input.runningTime() - start) + " ms"
 )
 
 start = input.runningTime()
 
-LCD18.fill(LCDTarget.Memory3, LCDColor.Blue)
+LCD18.triangle(
+    130, 75,
+    105, 120,
+    155, 120,
+    LCDShapeFill.Filled,
+    LCDColor.Yellow,
+    LCDTarget.Memory3,
+    1
+)
 
 serial.writeLine(
-    "MEMORY 3 WRITE: " +
+    "MEMORY 3 TRIANGLE: " +
     (input.runningTime() - start) + " ms"
 )
+
+LCD18.showMemory(
+    LCDMemory.Memory1,
+    LCDTransparency.Enabled
+)
+
+LCD18.showMemory(
+    LCDMemory.Memory2,
+    LCDTransparency.Enabled
+)
+
+LCD18.showMemory(
+    LCDMemory.Memory3,
+    LCDTransparency.Enabled
+)
+
+basic.pause(3000)
+
+// ========================================
+// TEST 9 - COLORS AND MASKS
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 9: COLORS AND MASKS")
+
+if (
+    LCD18.readPixel(30, 30, LCDMemory.Memory1)
+    == LCDColor.Red
+) {
+    serial.writeLine("RECTANGLE COLOR: OK")
+} else {
+    serial.writeLine("RECTANGLE COLOR: ERROR")
+}
+
+if (
+    LCD18.readPixel(80, 64, LCDMemory.Memory2)
+    == LCDColor.Green
+) {
+    serial.writeLine("CIRCLE COLOR: OK")
+} else {
+    serial.writeLine("CIRCLE COLOR: ERROR")
+}
+
+if (
+    LCD18.readPixel(130, 100, LCDMemory.Memory3)
+    == LCDColor.Yellow
+) {
+    serial.writeLine("TRIANGLE COLOR: OK")
+} else {
+    serial.writeLine("TRIANGLE COLOR: ERROR")
+}
 
 let memories = [
     LCDMemory.Memory1,
@@ -110,273 +528,99 @@ let memories = [
     LCDMemory.Memory3
 ]
 
-for (let i = 0; i < memories.length; i++) {
+for (let i = 0; i < 3; i++) {
 
-    start = input.runningTime()
-
-    LCD18.showMemory(
-        memories[i],
-        LCDTransparency.None
-    )
-
-    serial.writeLine(
-        "MEMORY " + (i + 1) +
-        " DISPLAY: " +
-        (input.runningTime() - start) + " ms"
-    )
-
-    basic.pause(1500)
-}
-
-// ========================================
-// TEST 4 - READ PIXELS
-// ========================================
-
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 4: READ PIXELS")
-
-for (let i = 0; i < memories.length; i++) {
-
-    let c = LCD18.readPixel(
-        80,
-        64,
-        memories[i]
-    )
-
-    serial.writeLine(
-        "MEMORY " + (i + 1) +
-        " COLOR: " + c
-    )
-
-    if (c == colors[i]) {
-        serial.writeLine("COLOR: OK")
+    if (
+        LCD18.isTransparent(
+            0, 0,
+            memories[i]
+        )
+    ) {
+        serial.writeLine(
+            "MEMORY " + (i + 1) +
+            " BACKGROUND MASK: OK"
+        )
     } else {
-        serial.writeLine("COLOR: ERROR")
-    }
-}
-
-// ========================================
-// TEST 5 - TRANSPARENCY
-// ========================================
-
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 5: TRANSPARENCY")
-
-LCD18.clear(LCDTarget.Memory2)
-
-if (LCD18.isTransparent(10, 10, LCDMemory.Memory2)) {
-
-    serial.writeLine("CLEAR MASK: OK")
-
-} else {
-
-    serial.writeLine("CLEAR MASK: ERROR")
-}
-
-LCD18.pixel(
-    10,
-    10,
-    LCDColor.Black,
-    LCDPixelAction.Show,
-    LCDTarget.Memory2
-)
-
-if (!LCD18.isTransparent(10, 10, LCDMemory.Memory2)) {
-
-    serial.writeLine("OPAQUE BLACK: OK")
-
-} else {
-
-    serial.writeLine("OPAQUE BLACK: ERROR")
-}
-
-LCD18.pixel(
-    10,
-    10,
-    LCDColor.Black,
-    LCDPixelAction.Transparent,
-    LCDTarget.Memory2
-)
-
-if (LCD18.isTransparent(10, 10, LCDMemory.Memory2)) {
-
-    serial.writeLine("TRANSPARENT PIXEL: OK")
-
-} else {
-
-    serial.writeLine("TRANSPARENT PIXEL: ERROR")
-}
-
-// ========================================
-// TEST 6 - TRANSPARENT IMAGE
-// ========================================
-
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 6: TRANSPARENT IMAGE")
-
-LCD18.fill(LCDTarget.Screen, LCDColor.Blue)
-
-LCD18.clear(LCDTarget.Memory2)
-
-for (let y = 0; y < 20; y++) {
-
-    for (let x = 0; x < 20; x++) {
-
-        if ((x + y) % 2 == 0) {
-
-            LCD18.pixel(
-                x,
-                y,
-                LCDColor.Yellow,
-                LCDPixelAction.Show,
-                LCDTarget.Memory2
-            )
-
-        } else {
-
-            LCD18.pixel(
-                x,
-                y,
-                LCDColor.Black,
-                LCDPixelAction.Show,
-                LCDTarget.Memory2
-            )
-        }
-    }
-}
-
-start = input.runningTime()
-
-LCD18.showMemory(
-    LCDMemory.Memory2,
-    LCDTransparency.Enabled
-)
-
-serial.writeLine(
-    "TRANSPARENT FRAME: " +
-    (input.runningTime() - start) + " ms"
-)
-
-basic.pause(2000)
-
-// ========================================
-// TEST 7 - DISPLAY AREA
-// ========================================
-
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 7: DISPLAY AREA")
-
-start = input.runningTime()
-
-LCD18.showArea(
-    LCDMemory.Memory2,
-    0,
-    0,
-    20,
-    20,
-    70,
-    54,
-    LCDTransparency.Enabled
-)
-
-serial.writeLine(
-    "AREA 20x20: " +
-    (input.runningTime() - start) + " ms"
-)
-
-basic.pause(2000)
-
-// ========================================
-// TEST 8 - BACKGROUND RESTORE
-// ========================================
-
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 8: BACKGROUND RESTORE")
-
-LCD18.fill(
-    LCDTarget.Memory1,
-    LCDColor.Blue
-)
-
-LCD18.setBackground(
-    LCDMemory.Memory1
-)
-
-LCD18.restoreBackground()
-
-LCD18.pixel(
-    10,
-    64,
-    LCDColor.White,
-    LCDPixelAction.Show,
-    LCDTarget.Screen
-)
-
-start = input.runningTime()
-
-for (let x = 10; x < 150; x++) {
-
-    LCD18.movePixel(
-        x,
-        64,
-        x + 1,
-        64,
-        LCDColor.White,
-        LCDPreviousObject.Restore
-    )
-
-    basic.pause(10)
-}
-
-serial.writeLine(
-    "ANIMATION TIME: " +
-    (input.runningTime() - start) + " ms"
-)
-
-basic.pause(1000)
-
-// ========================================
-// TEST 9 - CHANGED AREA
-// ========================================
-
-serial.writeLine("------------------------------")
-serial.writeLine("TEST 9: CHANGED AREA")
-
-LCD18.showMemory(
-    LCDMemory.Memory1,
-    LCDTransparency.None
-)
-
-for (let y = 50; y < 60; y++) {
-
-    for (let x = 70; x < 80; x++) {
-
-        LCD18.pixel(
-            x,
-            y,
-            LCDColor.Red,
-            LCDPixelAction.Show,
-            LCDTarget.Memory1
+        serial.writeLine(
+            "MEMORY " + (i + 1) +
+            " BACKGROUND MASK: ERROR"
         )
     }
 }
 
+if (
+    !LCD18.isTransparent(
+        30, 30,
+        LCDMemory.Memory1
+    )
+) {
+    serial.writeLine("RECTANGLE MASK: OK")
+} else {
+    serial.writeLine("RECTANGLE MASK: ERROR")
+}
+
+if (
+    !LCD18.isTransparent(
+        80, 64,
+        LCDMemory.Memory2
+    )
+) {
+    serial.writeLine("CIRCLE MASK: OK")
+} else {
+    serial.writeLine("CIRCLE MASK: ERROR")
+}
+
+if (
+    !LCD18.isTransparent(
+        130, 100,
+        LCDMemory.Memory3
+    )
+) {
+    serial.writeLine("TRIANGLE MASK: OK")
+} else {
+    serial.writeLine("TRIANGLE MASK: ERROR")
+}
+
+// ========================================
+// TEST 10 - SPEED BENCHMARK
+// ========================================
+
+serial.writeLine("------------------------------")
+serial.writeLine("TEST 10: SPEED BENCHMARK")
+
+LCD18.clear(LCDTarget.Screen)
+
 start = input.runningTime()
 
-LCD18.showChanged(
-    LCDMemory.Memory1,
-    LCDTransparency.None
+LCD18.rectangle(
+    LCDRectangleType.Rectangle,
+    0, 0,
+    160, 128,
+    LCDShapeFill.Filled,
+    LCDColor.Red,
+    LCDShapeAnchor.TopLeft,
+    LCDTarget.Screen,
+    1,
+    0
 )
 
 serial.writeLine(
-    "CHANGED AREA 10x10: " +
+    "FULL SCREEN RECTANGLE: " +
     (input.runningTime() - start) + " ms"
 )
 
-// ========================================
-// TEST COMPLETE
-// ========================================
+start = input.runningTime()
+
+LCD18.fill(
+    LCDTarget.Screen,
+    LCDColor.Green
+)
+
+serial.writeLine(
+    "FULL SCREEN FILL: " +
+    (input.runningTime() - start) + " ms"
+)
 
 serial.writeLine("==============================")
-serial.writeLine("TEST COMPLETE")
+serial.writeLine("GEOMETRY TEST COMPLETE")
 serial.writeLine("==============================")
