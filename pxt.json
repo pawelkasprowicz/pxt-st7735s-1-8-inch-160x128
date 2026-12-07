@@ -1,20 +1,20 @@
 {
     "name": "pxt-st7735s-1-8-inch-160x128",
-    "description": "",
+    "version": "0.0.1",
+    "description": "ST7735S 1.8 inch LCD 160x128 for micro:bit V2. Graphics, SRAM, transparency. EN/PL.",
     "dependencies": {
         "core": "*",
-        "radio": "*",
         "microphone": "*"
     },
     "files": [
-        "main.blocks",
-        "main.ts",
         "README.md",
+        "main.ts",
         "st7735s.ts"
     ],
     "testFiles": [
         "test.ts"
     ],
+    "public": true,
     "targetVersions": {
         "target": "9.0.12",
         "targetId": "microbit"
@@ -22,5 +22,5 @@
     "supportedTargets": [
         "microbit"
     ],
-    "preferredEditor": "blocksprj"
+    "preferredEditor": "tsprj"
 }
