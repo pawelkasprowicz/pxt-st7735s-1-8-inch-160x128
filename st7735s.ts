@@ -2,7 +2,7 @@
  * ST7735S 1.8 inch 160x128
  * BBC micro:bit V2
  * SRAM 23LC1024
- * Version 0.0.1
+ * Version 0.0.5
  */
 
 enum LCDTarget {
@@ -141,10 +141,9 @@ enum LCDColor {
     Gray = 0x808080
 }
 
-
 //% color=#1676B8 icon="\uf108"
 //% block="LCD 1.8 160x128 ST7735S"
-//% groups='["Basic", "Pixels", "Memory", "Colors", "Advanced"]'
+//% groups='["Basic", "Pixels", "Geometry", "Memory", "Colors", "Advanced"]'
 namespace LCD18 {
 
     // ========================================
@@ -158,7 +157,7 @@ namespace LCD18 {
     const MASK = 2560
     const MASK_BASE = 122880
 
-    const CHUNK = 4096
+    const CHUNK = 2560
 
     const LCD_CS = DigitalPin.P16
     const LCD_DC = DigitalPin.P12
@@ -171,69 +170,156 @@ namespace LCD18 {
     const SCK = DigitalPin.P13
 
     let spiHz = 16000000
-
     let initialized = false
 
     let backgroundMemory = LCDMemory.Memory1
 
+    // ========================================
+    // REUSABLE BUFFERS
+    // ========================================
+
+    let solidColor = -1
+
     let fillBuf: Buffer
     let readBuf: Buffer
-    let dummyBuf: Buffer
     let rxBuf: Buffer
 
     let pixelBuf: Buffer
+    let pixelRx: Buffer
+
+    let commandBuf: Buffer
+    let commandRx: Buffer
+
+    let coordinateBuf: Buffer
+    let coordinateRx: Buffer
+
+    let ramTx: Buffer
+    let ramRx: Buffer
+
+    let ramTx5: Buffer
+    let ramRx5: Buffer
+
+    let ramTx6: Buffer
+    let ramRx6: Buffer
+
+    let ramTx24: Buffer
+    let ramRx24: Buffer
+
+    let ramTx324: Buffer
+    let ramRx324: Buffer
+
+    let ramTx516: Buffer
+    let ramRx516: Buffer
+
     let maskByte: Buffer
     let maskRow: Buffer
+    let fullMask: Buffer
+
+    let rowBuffer: Buffer
+
+    // ========================================
+    // LCD WINDOW CACHE
+    // ========================================
+
+    let cachedX0 = -1
+    let cachedX1 = -1
+    let cachedY0 = -1
+    let cachedY1 = -1
+
+    // ========================================
+    // DIRTY AREAS
+    // ========================================
 
     let dirtyX0: number[] = []
     let dirtyY0: number[] = []
     let dirtyX1: number[] = []
     let dirtyY1: number[] = []
 
+    function invalidateWindow(): void {
+        cachedX0 = -1
+        cachedX1 = -1
+        cachedY0 = -1
+        cachedY1 = -1
+    }
 
     // ========================================
     // SPI
     // ========================================
 
     function allOff(): void {
-
         pins.digitalWritePin(LCD_CS, 1)
         pins.digitalWritePin(RAM_CS, 1)
     }
 
     function configureSPI(): void {
-
         pins.spiFormat(8, 0)
         pins.spiFrequency(spiHz)
     }
 
     function cmd(value: number): void {
-
         allOff()
 
         pins.digitalWritePin(LCD_DC, 0)
         pins.digitalWritePin(LCD_CS, 0)
 
-        pins.spiWrite(value)
+        commandBuf[0] = value
+
+        pins.spiTransfer(
+            commandBuf,
+            commandRx
+        )
 
         pins.digitalWritePin(LCD_CS, 1)
     }
 
     function dat(value: number): void {
-
         allOff()
 
         pins.digitalWritePin(LCD_DC, 1)
         pins.digitalWritePin(LCD_CS, 0)
 
-        pins.spiWrite(value)
+        commandBuf[0] = value
+
+        pins.spiTransfer(
+            commandBuf,
+            commandRx
+        )
 
         pins.digitalWritePin(LCD_CS, 1)
     }
 
+    function selectedCommand(value: number): void {
+        pins.digitalWritePin(LCD_DC, 0)
+
+        commandBuf[0] = value
+
+        pins.spiTransfer(
+            commandBuf,
+            commandRx
+        )
+    }
+
+    function selectedCoordinates(
+        first: number,
+        last: number
+    ): void {
+
+        pins.digitalWritePin(LCD_DC, 1)
+
+        coordinateBuf[0] = (first >> 8) & 255
+        coordinateBuf[1] = first & 255
+
+        coordinateBuf[2] = (last >> 8) & 255
+        coordinateBuf[3] = last & 255
+
+        pins.spiTransfer(
+            coordinateBuf,
+            coordinateRx
+        )
+    }
 
     // ========================================
-    // LCD COMMUNICATION
+    // OPTIMIZED LCD WINDOW
     // ========================================
 
     function window(
@@ -244,27 +330,50 @@ namespace LCD18 {
     ): void {
 
         configureSPI()
+        allOff()
 
-        cmd(0x2A)
+        let x0 = x + 1
+        let x1 = x + w
 
-        dat(0)
-        dat(x + 1)
+        let y0 = y + 2
+        let y1 = y + h + 1
 
-        dat(0)
-        dat(x + w)
+        pins.digitalWritePin(LCD_CS, 0)
 
-        cmd(0x2B)
+        if (
+            x0 != cachedX0 ||
+            x1 != cachedX1
+        ) {
 
-        dat(0)
-        dat(y + 2)
+            selectedCommand(0x2A)
 
-        dat(0)
-        dat(y + h + 1)
+            selectedCoordinates(x0, x1)
 
-        cmd(0x2C)
+            cachedX0 = x0
+            cachedX1 = x1
+        }
+
+        if (
+            y0 != cachedY0 ||
+            y1 != cachedY1
+        ) {
+
+            selectedCommand(0x2B)
+
+            selectedCoordinates(y0, y1)
+
+            cachedY0 = y0
+            cachedY1 = y1
+        }
+
+        selectedCommand(0x2C)
+
+        pins.digitalWritePin(LCD_CS, 1)
     }
 
     function lcdSend(data: Buffer): void {
+
+        if (data.length <= 0) return
 
         configureSPI()
         allOff()
@@ -276,9 +385,19 @@ namespace LCD18 {
 
             pins.spiTransfer(data, rxBuf)
 
+        } else if (data.length == 2) {
+
+            pins.spiTransfer(data, pixelRx)
+
+        } else if (data.length == 1) {
+
+            pins.spiTransfer(data, commandRx)
+
         } else {
 
-            let receive = pins.createBuffer(data.length)
+            let receive = pins.createBuffer(
+                data.length
+            )
 
             pins.spiTransfer(data, receive)
         }
@@ -286,14 +405,50 @@ namespace LCD18 {
         pins.digitalWritePin(LCD_CS, 1)
     }
 
-
     // ========================================
-    // SRAM COMMUNICATION
+    // OPTIMIZED SRAM COMMUNICATION
     // ========================================
 
-    function ramHeader(
+    function selectRamTx(size: number): Buffer {
+
+        if (size == CHUNK) return ramTx
+        if (size == 1) return ramTx5
+        if (size == 2) return ramTx6
+        if (size == 20) return ramTx24
+        if (size == 320) return ramTx324
+        if (size == 512) return ramTx516
+
+        return pins.createBuffer(size + 4)
+    }
+
+    function selectRamRx(size: number): Buffer {
+
+        if (size == CHUNK) return ramRx
+        if (size == 1) return ramRx5
+        if (size == 2) return ramRx6
+        if (size == 20) return ramRx24
+        if (size == 320) return ramRx324
+        if (size == 512) return ramRx516
+
+        return pins.createBuffer(size + 4)
+    }
+
+    function setRamHeader(
+        buffer: Buffer,
         op: number,
         address: number
+    ): void {
+
+        buffer[0] = op
+
+        buffer[1] = (address >> 16) & 255
+        buffer[2] = (address >> 8) & 255
+        buffer[3] = address & 255
+    }
+
+    function ramTransfer(
+        tx: Buffer,
+        rx: Buffer
     ): void {
 
         configureSPI()
@@ -301,11 +456,9 @@ namespace LCD18 {
 
         pins.digitalWritePin(RAM_CS, 0)
 
-        pins.spiWrite(op)
+        pins.spiTransfer(tx, rx)
 
-        pins.spiWrite((address >> 16) & 255)
-        pins.spiWrite((address >> 8) & 255)
-        pins.spiWrite(address & 255)
+        pins.digitalWritePin(RAM_CS, 1)
     }
 
     function ramWrite(
@@ -313,20 +466,22 @@ namespace LCD18 {
         data: Buffer
     ): void {
 
-        ramHeader(0x02, address)
+        let size = data.length
 
-        if (data.length == CHUNK) {
+        if (size <= 0) return
 
-            pins.spiTransfer(data, rxBuf)
+        let tx = selectRamTx(size)
+        let rx = selectRamRx(size)
 
-        } else {
+        setRamHeader(
+            tx,
+            0x02,
+            address
+        )
 
-            let receive = pins.createBuffer(data.length)
+        tx.write(4, data)
 
-            pins.spiTransfer(data, receive)
-        }
-
-        pins.digitalWritePin(RAM_CS, 1)
+        ramTransfer(tx, rx)
     }
 
     function ramRead(
@@ -334,34 +489,33 @@ namespace LCD18 {
         data: Buffer
     ): void {
 
-        ramHeader(0x03, address)
+        let size = data.length
 
-        if (data.length == CHUNK) {
+        if (size <= 0) return
 
-            pins.spiTransfer(dummyBuf, data)
+        let tx = selectRamTx(size)
+        let rx = selectRamRx(size)
 
-        } else {
+        setRamHeader(
+            tx,
+            0x03,
+            address
+        )
 
-            let dummy = pins.createBuffer(data.length)
+        ramTransfer(tx, rx)
 
-            pins.spiTransfer(dummy, data)
-        }
-
-        pins.digitalWritePin(RAM_CS, 1)
+        data.write(0, rx.slice(4, size))
     }
-
 
     // ========================================
     // MEMORY ADDRESSES
     // ========================================
 
     function frameBase(memory: number): number {
-
         return (memory - 1) * FRAME
     }
 
     function maskBase(memory: number): number {
-
         return MASK_BASE + (memory - 1) * MASK
     }
 
@@ -371,11 +525,11 @@ namespace LCD18 {
         y: number
     ): number {
 
-        return frameBase(memory) + (y * W + x) * 2
+        return frameBase(memory) +
+            (y * W + x) * 2
     }
 
     function validMemory(memory: number): boolean {
-
         return memory >= 1 && memory <= 3
     }
 
@@ -387,7 +541,6 @@ namespace LCD18 {
         return x >= 0 && x < W &&
             y >= 0 && y < H
     }
-
 
     // ========================================
     // COLOR CONVERSION
@@ -414,7 +567,9 @@ namespace LCD18 {
         g = (g << 2) | (g >> 4)
         b = (b << 3) | (b >> 2)
 
-        return (r << 16) | (g << 8) | b
+        return (r << 16) |
+            (g << 8) |
+            b
     }
 
     function solidBuffer(
@@ -425,7 +580,11 @@ namespace LCD18 {
         let hi = (color >> 8) & 255
         let lo = color & 255
 
-        for (let i = 0; i < buf.length; i += 2) {
+        for (
+            let i = 0;
+            i < buf.length;
+            i += 2
+        ) {
 
             buf[i] = hi
             buf[i + 1] = lo
@@ -439,7 +598,12 @@ namespace LCD18 {
         address: number
     ): void {
 
-        solidBuffer(fillBuf, color)
+        if (solidColor != color) {
+
+            solidBuffer(fillBuf, color)
+
+            solidColor = color
+        }
 
         while (bytes > 0) {
 
@@ -470,7 +634,6 @@ namespace LCD18 {
         }
     }
 
-
     // ========================================
     // TRANSPARENCY MASKS
     // ========================================
@@ -480,18 +643,19 @@ namespace LCD18 {
         visible: boolean
     ): void {
 
-        let data = pins.createBuffer(MASK)
-
         if (visible) {
 
-            data.fill(255)
+            fullMask.fill(255)
 
         } else {
 
-            data.fill(0)
+            fullMask.fill(0)
         }
 
-        ramWrite(maskBase(memory), data)
+        ramWrite(
+            maskBase(memory),
+            fullMask
+        )
     }
 
     function setMaskPixel(
@@ -504,22 +668,30 @@ namespace LCD18 {
         let index = y * W + x
 
         let address =
-            maskBase(memory) + (index >> 3)
+            maskBase(memory) +
+            (index >> 3)
 
         let bit = 1 << (index & 7)
 
         ramRead(address, maskByte)
 
+        let oldValue = maskByte[0]
+
         if (visible) {
 
-            maskByte[0] = maskByte[0] | bit
+            maskByte[0] =
+                oldValue | bit
 
         } else {
 
-            maskByte[0] = maskByte[0] & (255 ^ bit)
+            maskByte[0] =
+                oldValue & (255 ^ bit)
         }
 
-        ramWrite(address, maskByte)
+        if (maskByte[0] != oldValue) {
+
+            ramWrite(address, maskByte)
+        }
     }
 
     function getMaskPixel(
@@ -531,7 +703,8 @@ namespace LCD18 {
         let index = y * W + x
 
         let address =
-            maskBase(memory) + (index >> 3)
+            maskBase(memory) +
+            (index >> 3)
 
         let bit = 1 << (index & 7)
 
@@ -539,7 +712,6 @@ namespace LCD18 {
 
         return (maskByte[0] & bit) != 0
     }
-
 
     // ========================================
     // DIRTY AREAS
@@ -566,8 +738,13 @@ namespace LCD18 {
 
         let i = memory - 1
 
-        dirtyX0[i] = Math.min(dirtyX0[i], x)
-        dirtyY0[i] = Math.min(dirtyY0[i], y)
+        dirtyX0[i] = Math.min(
+            dirtyX0[i], x
+        )
+
+        dirtyY0[i] = Math.min(
+            dirtyY0[i], y
+        )
 
         dirtyX1[i] = Math.max(
             dirtyX1[i],
@@ -579,7 +756,6 @@ namespace LCD18 {
             y + h - 1
         )
     }
-
 
     // ========================================
     // INTERNAL PIXEL OPERATIONS
@@ -610,9 +786,20 @@ namespace LCD18 {
                 pixelBuf
             )
 
-            setMaskPixel(target, x, y, true)
+            setMaskPixel(
+                target,
+                x,
+                y,
+                true
+            )
 
-            markDirty(target, x, y, 1, 1)
+            markDirty(
+                target,
+                x,
+                y,
+                1,
+                1
+            )
         }
     }
 
@@ -630,12 +817,179 @@ namespace LCD18 {
             pixelBuf
         )
 
-        return (pixelBuf[0] << 8) | pixelBuf[1]
+        return (pixelBuf[0] << 8) |
+            pixelBuf[1]
     }
 
+    // ========================================
+    // INTERNAL BULK DRAWING API
+    // ========================================
+
+    export function fastRectangle(
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        color: number,
+        target: LCDTarget
+    ): void {
+
+        if (!initialized) return
+
+        x = Math.floor(x)
+        y = Math.floor(y)
+
+        w = Math.floor(w)
+        h = Math.floor(h)
+
+        if (w <= 0 || h <= 0) return
+
+        let right = Math.min(W, x + w)
+        let bottom = Math.min(H, y + h)
+
+        x = Math.max(0, x)
+        y = Math.max(0, y)
+
+        w = right - x
+        h = bottom - y
+
+        if (w <= 0 || h <= 0) return
+
+        let c = rgb565(color)
+
+        if (target == LCDTarget.Screen) {
+
+            window(x, y, w, h)
+
+            sendSolid(
+                w * h * 2,
+                c,
+                false,
+                0
+            )
+
+        } else if (validMemory(target)) {
+
+            if (w == W) {
+
+                sendSolid(
+                    w * h * 2,
+                    c,
+                    true,
+                    pixelAddress(target, 0, y)
+                )
+
+                let masks = pins.createBuffer(
+                    h * 20
+                )
+
+                masks.fill(255)
+
+                ramWrite(
+                    maskBase(target) + y * 20,
+                    masks
+                )
+
+            } else {
+
+                let first = x >> 3
+                let last = (right - 1) >> 3
+
+                let masks = pins.createBuffer(
+                    last - first + 1
+                )
+
+                let leftBits =
+                    (255 << (x & 7)) & 255
+
+                let rightBits =
+                    255 >> (7 - ((right - 1) & 7))
+
+                for (
+                    let row = y;
+                    row < bottom;
+                    row++
+                ) {
+
+                    sendSolid(
+                        w * 2,
+                        c,
+                        true,
+                        pixelAddress(target, x, row)
+                    )
+
+                    let address =
+                        maskBase(target) +
+                        row * 20 +
+                        first
+
+                    ramRead(address, masks)
+
+                    if (first == last) {
+
+                        masks[0] =
+                            masks[0] |
+                            (leftBits & rightBits)
+
+                    } else {
+
+                        masks[0] =
+                            masks[0] | leftBits
+
+                        for (
+                            let i = 1;
+                            i < masks.length - 1;
+                            i++
+                        ) {
+
+                            masks[i] = 255
+                        }
+
+                        masks[masks.length - 1] =
+                            masks[masks.length - 1] |
+                            rightBits
+                    }
+
+                    ramWrite(address, masks)
+                }
+            }
+
+            markDirty(target, x, y, w, h)
+        }
+    }
+
+    export function fastHorizontal(
+        x: number,
+        y: number,
+        length: number,
+        color: number,
+        target: LCDTarget
+    ): void {
+
+        fastRectangle(
+            x, y,
+            length, 1,
+            color, target
+        )
+    }
+
+    export function fastVertical(
+        x: number,
+        y: number,
+        length: number,
+        color: number,
+        target: LCDTarget
+    ): void {
+
+        fastRectangle(
+            x, y,
+            1, length,
+            color, target
+        )
+    }
 
     // ========================================
-    // BASIC
+    // INITIALIZATION
     // ========================================
 
     //% block="initialize display"
@@ -648,14 +1002,47 @@ namespace LCD18 {
 
         spiHz = 16000000
 
+        solidColor = -1
+
+        invalidateWindow()
+
         fillBuf = pins.createBuffer(CHUNK)
         readBuf = pins.createBuffer(CHUNK)
-        dummyBuf = pins.createBuffer(CHUNK)
         rxBuf = pins.createBuffer(CHUNK)
 
         pixelBuf = pins.createBuffer(2)
+        pixelRx = pins.createBuffer(2)
+
+        commandBuf = pins.createBuffer(1)
+        commandRx = pins.createBuffer(1)
+
+        coordinateBuf = pins.createBuffer(4)
+        coordinateRx = pins.createBuffer(4)
+
+        ramTx = pins.createBuffer(CHUNK + 4)
+        ramRx = pins.createBuffer(CHUNK + 4)
+
+        ramTx5 = pins.createBuffer(5)
+        ramRx5 = pins.createBuffer(5)
+
+        ramTx6 = pins.createBuffer(6)
+        ramRx6 = pins.createBuffer(6)
+
+        ramTx24 = pins.createBuffer(24)
+        ramRx24 = pins.createBuffer(24)
+
+        ramTx324 = pins.createBuffer(324)
+        ramRx324 = pins.createBuffer(324)
+
+        ramTx516 = pins.createBuffer(516)
+        ramRx516 = pins.createBuffer(516)
+
         maskByte = pins.createBuffer(1)
         maskRow = pins.createBuffer(20)
+
+        fullMask = pins.createBuffer(MASK)
+
+        rowBuffer = pins.createBuffer(W * 2)
 
         dirtyX0 = [W, W, W]
         dirtyY0 = [H, H, H]
@@ -665,7 +1052,11 @@ namespace LCD18 {
 
         allOff()
 
-        pins.spiPins(MOSI, MISO, SCK)
+        pins.spiPins(
+            MOSI,
+            MISO,
+            SCK
+        )
 
         configureSPI()
 
@@ -699,8 +1090,13 @@ namespace LCD18 {
 
         pins.digitalWritePin(RAM_CS, 0)
 
-        pins.spiWrite(0x01)
-        pins.spiWrite(0x40)
+        pixelBuf[0] = 0x01
+        pixelBuf[1] = 0x40
+
+        pins.spiTransfer(
+            pixelBuf,
+            pixelRx
+        )
 
         pins.digitalWritePin(RAM_CS, 1)
 
@@ -719,12 +1115,18 @@ namespace LCD18 {
         clearDirty(3)
     }
 
+    // ========================================
+    // BASIC
+    // ========================================
+
     //% block="clear $target"
     //% block.loc.pl="wyczyść $target"
     //% target.defl=LCDTarget.Screen
     //% group="Basic"
     //% weight=99
-    export function clear(target: LCDTarget): void {
+    export function clear(
+        target: LCDTarget
+    ): void {
 
         if (!initialized) return
 
@@ -732,7 +1134,12 @@ namespace LCD18 {
 
             window(0, 0, W, H)
 
-            sendSolid(FRAME, 0, false, 0)
+            sendSolid(
+                FRAME,
+                0,
+                false,
+                0
+            )
 
         } else if (validMemory(target)) {
 
@@ -769,7 +1176,12 @@ namespace LCD18 {
 
             window(0, 0, W, H)
 
-            sendSolid(FRAME, c, false, 0)
+            sendSolid(
+                FRAME,
+                c,
+                false,
+                0
+            )
 
         } else if (validMemory(target)) {
 
@@ -785,7 +1197,6 @@ namespace LCD18 {
             markDirty(target, 0, 0, W, H)
         }
     }
-
 
     // ========================================
     // PIXELS
@@ -814,19 +1225,36 @@ namespace LCD18 {
 
         if (!validPixel(x, y)) return
 
-        if (action == LCDPixelAction.Transparent) {
+        if (
+            action ==
+            LCDPixelAction.Transparent
+        ) {
 
             if (validMemory(target)) {
 
-                setMaskPixel(target, x, y, false)
+                setMaskPixel(
+                    target,
+                    x,
+                    y,
+                    false
+                )
 
-                markDirty(target, x, y, 1, 1)
+                markDirty(
+                    target,
+                    x,
+                    y,
+                    1,
+                    1
+                )
             }
 
             return
         }
 
-        if (action == LCDPixelAction.Restore) {
+        if (
+            action ==
+            LCDPixelAction.Restore
+        ) {
 
             let c = readPixel565(
                 x,
@@ -834,13 +1262,23 @@ namespace LCD18 {
                 backgroundMemory
             )
 
-            let visible = getMaskPixel(
-                backgroundMemory,
-                x,
-                y
-            )
+            let visible = true
 
-            writePixel565(x, y, c, target)
+            if (validMemory(target)) {
+
+                visible = getMaskPixel(
+                    backgroundMemory,
+                    x,
+                    y
+                )
+            }
+
+            writePixel565(
+                x,
+                y,
+                c,
+                target
+            )
 
             if (validMemory(target)) {
 
@@ -895,13 +1333,39 @@ namespace LCD18 {
         x2 = Math.floor(x2)
         y2 = Math.floor(y2)
 
-        if (previous == LCDPreviousObject.Restore) {
+        if (
+            x1 == x2 &&
+            y1 == y2
+        ) {
+
+            writePixel565(
+                x2,
+                y2,
+                rgb565(color),
+                0
+            )
+
+            return
+        }
+
+        if (
+            previous ==
+            LCDPreviousObject.Restore
+        ) {
 
             restorePixel(x1, y1)
 
-        } else if (previous == LCDPreviousObject.Off) {
+        } else if (
+            previous ==
+            LCDPreviousObject.Off
+        ) {
 
-            writePixel565(x1, y1, 0, 0)
+            writePixel565(
+                x1,
+                y1,
+                0,
+                0
+            )
         }
 
         writePixel565(
@@ -934,7 +1398,12 @@ namespace LCD18 {
             backgroundMemory
         )
 
-        writePixel565(x, y, c, 0)
+        writePixel565(
+            x,
+            y,
+            c,
+            0
+        )
     }
 
     //% block="pixel color X $x Y $y from $memory"
@@ -975,9 +1444,12 @@ namespace LCD18 {
         if (!validPixel(x, y)) return true
         if (!validMemory(memory)) return true
 
-        return !getMaskPixel(memory, x, y)
+        return !getMaskPixel(
+            memory,
+            x,
+            y
+        )
     }
-
 
     // ========================================
     // MEMORY DISPLAY
@@ -996,7 +1468,10 @@ namespace LCD18 {
         if (!initialized) return
         if (!validMemory(memory)) return
 
-        if (transparency == LCDTransparency.None) {
+        if (
+            transparency ==
+            LCDTransparency.None
+        ) {
 
             window(0, 0, W, H)
 
@@ -1018,12 +1493,9 @@ namespace LCD18 {
 
             showArea(
                 memory,
-                0,
-                0,
-                W,
-                H,
-                0,
-                0,
+                0, 0,
+                W, H,
+                0, 0,
                 transparency
             )
         }
@@ -1062,8 +1534,6 @@ namespace LCD18 {
         width = Math.floor(width)
         height = Math.floor(height)
 
-        // MakeCode: Math.max accepts two arguments
-
         let left = Math.max(
             0,
             Math.max(-x, -dx)
@@ -1083,8 +1553,6 @@ namespace LCD18 {
         width -= left
         height -= top
 
-        // MakeCode: Math.min accepts two arguments
-
         width = Math.min(
             width,
             Math.min(W - x, W - dx)
@@ -1097,16 +1565,79 @@ namespace LCD18 {
 
         if (width <= 0 || height <= 0) return
 
-        let rowBuf = pins.createBuffer(width * 2)
+        // ====================================
+        // WITHOUT TRANSPARENCY
+        // ====================================
 
-        if (transparency == LCDTransparency.None) {
+        if (
+            transparency ==
+            LCDTransparency.None
+        ) {
 
-            window(dx, dy, width, height)
+            window(
+                dx,
+                dy,
+                width,
+                height
+            )
 
-            for (let row = 0; row < height; row++) {
+            // Full-width contiguous memory
+
+            if (width == W && x == 0) {
+
+                let bytes = height * W * 2
+
+                let address = pixelAddress(
+                    memory,
+                    0,
+                    y
+                )
+
+                while (bytes > 0) {
+
+                    let n = Math.min(
+                        bytes,
+                        CHUNK
+                    )
+
+                    let data: Buffer
+
+                    if (n == CHUNK) {
+
+                        data = readBuf
+
+                    } else {
+
+                        data = pins.createBuffer(n)
+                    }
+
+                    ramRead(address, data)
+
+                    lcdSend(data)
+
+                    address += n
+                    bytes -= n
+                }
+
+                return
+            }
+
+            let rowBuf = pins.createBuffer(
+                width * 2
+            )
+
+            for (
+                let row = 0;
+                row < height;
+                row++
+            ) {
 
                 ramRead(
-                    pixelAddress(memory, x, y + row),
+                    pixelAddress(
+                        memory,
+                        x,
+                        y + row
+                    ),
                     rowBuf
                 )
 
@@ -1116,18 +1647,61 @@ namespace LCD18 {
             return
         }
 
-        // Transparency enabled
+        // ====================================
+        // WITH TRANSPARENCY
+        // ====================================
 
-        for (let row = 0; row < height; row++) {
+        // Read mask only once.
+
+        let masks = pins.createBuffer(
+            height * 20
+        )
+
+        ramRead(
+            maskBase(memory) + y * 20,
+            masks
+        )
+
+        // Skip invisible rows.
+        // Transfer only visible pixel runs.
+
+        for (
+            let row = 0;
+            row < height;
+            row++
+        ) {
+
+            let rowVisible = false
+
+            for (
+                let col = 0;
+                col < width;
+                col++
+            ) {
+
+                let p = x + col
+
+                if (
+                    masks[
+                    row * 20 + (p >> 3)
+                    ] &
+                    (1 << (p & 7))
+                ) {
+
+                    rowVisible = true
+                    break
+                }
+            }
+
+            if (!rowVisible) continue
 
             ramRead(
-                maskBase(memory) + (y + row) * 20,
-                maskRow
-            )
-
-            ramRead(
-                pixelAddress(memory, x, y + row),
-                rowBuf
+                pixelAddress(
+                    memory,
+                    0,
+                    y + row
+                ),
+                rowBuffer
             )
 
             let col = 0
@@ -1137,8 +1711,12 @@ namespace LCD18 {
                 let p = x + col
 
                 let visible =
-                    (maskRow[p >> 3] &
-                        (1 << (p & 7))) != 0
+                    (
+                        masks[
+                        row * 20 + (p >> 3)
+                        ] &
+                        (1 << (p & 7))
+                    ) != 0
 
                 if (!visible) {
 
@@ -1153,8 +1731,12 @@ namespace LCD18 {
                     p = x + col
 
                     if (
-                        (maskRow[p >> 3] &
-                            (1 << (p & 7))) == 0
+                        (
+                            masks[
+                            row * 20 + (p >> 3)
+                            ] &
+                            (1 << (p & 7))
+                        ) == 0
                     ) {
 
                         break
@@ -1173,8 +1755,8 @@ namespace LCD18 {
                 )
 
                 lcdSend(
-                    rowBuf.slice(
-                        start * 2,
+                    rowBuffer.slice(
+                        (x + start) * 2,
                         length * 2
                     )
                 )
@@ -1233,18 +1815,14 @@ namespace LCD18 {
 
         showArea(
             memory,
-            x,
-            y,
-            w,
-            h,
-            x,
-            y,
+            x, y,
+            w, h,
+            x, y,
             transparency
         )
 
         clearDirty(memory)
     }
-
 
     // ========================================
     // COLORS
@@ -1275,13 +1853,25 @@ namespace LCD18 {
         b: number
     ): number {
 
-        r = Math.max(0, Math.min(255, r))
-        g = Math.max(0, Math.min(255, g))
-        b = Math.max(0, Math.min(255, b))
+        r = Math.max(
+            0,
+            Math.min(255, r)
+        )
 
-        return (r << 16) | (g << 8) | b
+        g = Math.max(
+            0,
+            Math.min(255, g)
+        )
+
+        b = Math.max(
+            0,
+            Math.min(255, b)
+        )
+
+        return (r << 16) |
+            (g << 8) |
+            b
     }
-
 
     // ========================================
     // ADVANCED
@@ -1299,6 +1889,8 @@ namespace LCD18 {
 
         spiHz = speed
 
+        invalidateWindow()
+
         if (initialized) {
 
             configureSPI()
@@ -1314,7 +1906,10 @@ namespace LCD18 {
 
         spiHz = 16000000
 
-        backgroundMemory = LCDMemory.Memory1
+        backgroundMemory =
+            LCDMemory.Memory1
+
+        invalidateWindow()
 
         if (initialized) {
 
