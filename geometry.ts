@@ -4,23 +4,23 @@ enum LCDShapeFill {
     Outline = 0,
 
     //% block="filled"
-    //% block.loc.pl="wypełnienie"
+    //% block.loc.pl="wypeĹ‚nienie"
     Filled = 1
 }
 
 enum LCDShapeAnchor {
     //% block="top left"
-    //% block.loc.pl="lewy górny narożnik"
+    //% block.loc.pl="lewy gĂłrny naroĹĽnik"
     TopLeft = 0,
 
     //% block="center"
-    //% block.loc.pl="środek"
+    //% block.loc.pl="Ĺ›rodek"
     Center = 1
 }
 
 enum LCDRectangleType {
     //% block="rectangle"
-    //% block.loc.pl="prostokąt"
+    //% block.loc.pl="prostokÄ…t"
     Rectangle = 0,
 
     //% block="square"
@@ -34,14 +34,14 @@ enum LCDEllipseType {
     Ellipse = 0,
 
     //% block="circle"
-    //% block.loc.pl="okrąg"
+    //% block.loc.pl="okrÄ…g"
     Circle = 1
 }
 
 namespace LCD18 {
 
     // ========================================
-    // GEOMETRY ENGINE v0.0.2
+    // GEOMETRY ENGINE v0.0.3
     // ========================================
 
     function geoPixel(
@@ -81,18 +81,15 @@ namespace LCD18 {
 
         if (y < 0 || y >= screenHeight()) return
 
-        let left = Math.min(x1, x2)
-        let right = Math.max(x1, x2)
+        let left = x1
+        let right = x2
 
         left = Math.max(0, left)
         right = Math.min(screenWidth() - 1, right)
 
         if (left > right) return
 
-        for (let x = left; x <= right; x++) {
-
-            geoPixel(x, y, color, target)
-        }
+        fastHorizontal(left, y, right - left + 1, color, target)
     }
 
     // ========================================
@@ -127,7 +124,7 @@ namespace LCD18 {
     // ========================================
 
     //% block="line X1 $x1 Y1 $y1 X2 $x2 Y2 $y2 color $color to $target || thickness $thickness"
-    //% block.loc.pl="linia X1 $x1 Y1 $y1 X2 $x2 Y2 $y2 kolor $color w $target || grubość $thickness"
+    //% block.loc.pl="linia X1 $x1 Y1 $y1 X2 $x2 Y2 $y2 kolor $color w $target || gruboĹ›Ä‡ $thickness"
     //% blockId=lcd18_geometry_line
     //% color.shadow="colorNumberPicker"
     //% color.defl=0xFFFFFF
@@ -160,46 +157,39 @@ namespace LCD18 {
             Math.min(32, Math.floor(thickness))
         )
 
+        let a = Math.floor((thickness - 1) / 2)
+        let b = Math.floor(thickness / 2)
+        if (x1 == x2 || y1 == y2) {
+            fastRectangle(Math.min(x1, x2) - a, Math.min(y1, y2) - a,
+                Math.abs(x2 - x1) + thickness, Math.abs(y2 - y1) + thickness, color, target)
+            return
+        }
+        // Accumulate the union of Bresenham square brushes per visible row.
+        let left: number[] = []
+        let right: number[] = []
+        for (let y = 0; y < screenHeight(); y++) {
+            left.push(screenWidth())
+            right.push(-1)
+        }
         let dx = Math.abs(x2 - x1)
         let dy = -Math.abs(y2 - y1)
-
         let sx = x1 < x2 ? 1 : -1
         let sy = y1 < y2 ? 1 : -1
-
         let error = dx + dy
-
         while (true) {
-
-            if (thickness == 1) {
-
-                geoPixel(x1, y1, color, target)
-
-            } else {
-
-                geoBrush(
-                    x1,
-                    y1,
-                    thickness,
-                    color,
-                    target
-                )
+            let lo = Math.max(0, y1 - a)
+            let hi = Math.min(screenHeight() - 1, y1 + b)
+            for (let y = lo; y <= hi; y++) {
+                left[y] = Math.min(left[y], x1 - a)
+                right[y] = Math.max(right[y], x1 + b)
             }
-
             if (x1 == x2 && y1 == y2) break
-
             let e2 = 2 * error
-
-            if (e2 >= dy) {
-
-                error += dy
-                x1 += sx
-            }
-
-            if (e2 <= dx) {
-
-                error += dx
-                y1 += sy
-            }
+            if (e2 >= dy) { error += dy; x1 += sx }
+            if (e2 <= dx) { error += dx; y1 += sy }
+        }
+        for (let y = 0; y < screenHeight(); y++) {
+            if (left[y] <= right[y]) geoSpan(left[y], right[y], y, color, target)
         }
     }
 
@@ -243,7 +233,7 @@ namespace LCD18 {
     // ========================================
 
     //% block="$shape X $x Y $y width $width height $height $style color $color anchor $anchor to $target || thickness $thickness corner radius $radius"
-    //% block.loc.pl="$shape X $x Y $y szerokość $width wysokość $height $style kolor $color punkt odniesienia $anchor w $target || grubość $thickness promień narożników $radius"
+    //% block.loc.pl="$shape X $x Y $y szerokoĹ›Ä‡ $width wysokoĹ›Ä‡ $height $style kolor $color punkt odniesienia $anchor w $target || gruboĹ›Ä‡ $thickness promieĹ„ naroĹĽnikĂłw $radius"
     //% blockId=lcd18_geometry_rectangle
     //% color.shadow="colorNumberPicker"
     //% color.defl=0xFFFFFF
@@ -303,6 +293,18 @@ namespace LCD18 {
 
             x -= Math.floor(width / 2)
             y -= Math.floor(height / 2)
+        }
+
+        if (radius == 0) {
+            if (style == LCDShapeFill.Filled || width <= 2 * thickness || height <= 2 * thickness) {
+                fastRectangle(x, y, width, height, color, target)
+            } else {
+                fastRectangle(x, y, width, thickness, color, target)
+                fastRectangle(x, y + height - thickness, width, thickness, color, target)
+                fastRectangle(x, y + thickness, thickness, height - 2 * thickness, color, target)
+                fastRectangle(x + width - thickness, y + thickness, thickness, height - 2 * thickness, color, target)
+            }
+            return
         }
 
         let innerWidth = width - 2 * thickness
@@ -433,7 +435,7 @@ namespace LCD18 {
     // ========================================
 
     //% block="$shape X $x Y $y radius X $rx radius Y $ry $style color $color anchor $anchor to $target || thickness $thickness"
-    //% block.loc.pl="$shape X $x Y $y promień X $rx promień Y $ry $style kolor $color punkt odniesienia $anchor w $target || grubość $thickness"
+    //% block.loc.pl="$shape X $x Y $y promieĹ„ X $rx promieĹ„ Y $ry $style kolor $color punkt odniesienia $anchor w $target || gruboĹ›Ä‡ $thickness"
     //% blockId=lcd18_geometry_ellipse
     //% color.shadow="colorNumberPicker"
     //% color.defl=0xFFFFFF
@@ -627,7 +629,7 @@ namespace LCD18 {
     // ========================================
 
     //% block="triangle X1 $x1 Y1 $y1 X2 $x2 Y2 $y2 X3 $x3 Y3 $y3 $style color $color to $target || thickness $thickness"
-    //% block.loc.pl="trójkąt X1 $x1 Y1 $y1 X2 $x2 Y2 $y2 X3 $x3 Y3 $y3 $style kolor $color w $target || grubość $thickness"
+    //% block.loc.pl="trĂłjkÄ…t X1 $x1 Y1 $y1 X2 $x2 Y2 $y2 X3 $x3 Y3 $y3 $style kolor $color w $target || gruboĹ›Ä‡ $thickness"
     //% blockId=lcd18_geometry_triangle
     //% color.shadow="colorNumberPicker"
     //% color.defl=0xFFFFFF
