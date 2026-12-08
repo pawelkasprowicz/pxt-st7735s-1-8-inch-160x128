@@ -1,6 +1,6 @@
 {
     "name": "pxt-st7735s-1-8-inch-160x128",
-    "version": "0.0.5",
+    "version": "0.0.6",
     "description": "ST7735S 1.8 inch LCD 160x128 for micro:bit V2. Optimized SPI, graphics, geometry, SRAM and transparency. EN/PL.",
     "dependencies": {
         "core": "*"
