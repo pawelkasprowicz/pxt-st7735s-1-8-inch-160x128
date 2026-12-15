@@ -1,19 +1,32 @@
 {
     "name": "pxt-st7735s-1-8-inch-160x128",
-    "version": "0.0.6",
-    "description": "ST7735S 1.8 inch LCD 160x128 for micro:bit V2. Optimized SPI, graphics, geometry, SRAM and transparency. EN/PL.",
+    "version": "0.0.7",
+    "description": "ST7735S 1.8 inch LCD 160x128 for micro:bit V2. Graphics, geometry, five fonts, Polish characters, text styles, SRAM and transparency. EN/PL.",
     "dependencies": {
-        "core": "*"
+        "core": "*",
+        "microphone": "*"
     },
     "files": [
         "README.md",
         "main.ts",
         "st7735s.ts",
-        "geometry.ts"
+        "geometry.ts",
+        "fonts.ts",
+        "font8x12.ts",
+        "font12x16.ts",
+        "fontrects.ts",
+        "text.ts"
     ],
     "testFiles": [
         "test.ts"
     ],
     "public": true,
+    "targetVersions": {
+        "target": "9.0.13",
+        "targetId": "microbit"
+    },
+    "supportedTargets": [
+        "microbit"
+    ],
     "preferredEditor": "tsprj"
 }

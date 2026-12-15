@@ -143,8 +143,76 @@ enum LCDColor {
 
 //% color=#1676B8 icon="\uf108"
 //% block="LCD 1.8 160x128 ST7735S"
-//% groups='["Basic", "Pixels", "Geometry", "Memory", "Colors", "Advanced"]'
+//% groups='["Basic", "Pixels", "Geometry", "Text", "Memory", "Colors", "Advanced"]'
 namespace LCD18 {
+
+    let profileOn = false
+    let profileSPI = 0
+    let profileCalls = 0
+    let profileBytes = 0
+    let profileWindows = 0
+    let profileStrips = 0
+    let profileRGB = 0
+    let profileGlyph = 0
+    let profileMask = 0
+    let profileOutput = 0
+    let profileFast = 0
+    let profileFallback = 0
+
+    function profileTransfer(tx: Buffer, rx: Buffer): void {
+        if (!profileOn) {
+            pins.spiTransfer(tx, rx)
+            return
+        }
+        let start = control.micros()
+        pins.spiTransfer(tx, rx)
+        profileSPI += control.micros() - start
+        profileCalls++
+        profileBytes += tx.length
+    }
+
+    //% blockHidden=true
+    export function profileStart(): void {
+        profileSPI = 0
+        profileCalls = 0
+        profileBytes = 0
+        profileWindows = 0
+        profileStrips = 0
+        profileRGB = 0
+        profileGlyph = 0
+        profileMask = 0
+        profileOutput = 0
+        profileFast = 0
+        profileFallback = 0
+        profileOn = true
+    }
+
+    //% blockHidden=true
+    export function profileTextPhase(phase: number, elapsed: number): void {
+        if (!profileOn) return
+        if (phase == 0) profileGlyph += elapsed
+        if (phase == 1) profileMask += elapsed
+        if (phase == 2) profileOutput += elapsed
+        if (phase == 3) profileFast++
+        if (phase == 4) profileFallback++
+    }
+
+    //% blockHidden=true
+    export function profileReport(): void {
+        profileOn = false
+        serial.writeValue("FAST PATH", profileFast)
+        serial.writeValue("FALLBACK", profileFallback)
+        serial.writeValue("STRIPS", profileStrips)
+        serial.writeValue("GLYPH us", profileGlyph)
+        serial.writeValue("MASK us", profileMask)
+        serial.writeValue("OUTPUT us", profileOutput)
+        serial.writeValue("SOLID RGB us", profileRGB)
+        serial.writeValue("SPI us", profileSPI)
+        serial.writeValue("SPI CALLS", profileCalls)
+        serial.writeValue("SPI TX BYTES", profileBytes)
+        serial.writeValue("LCD WINDOWS", profileWindows)
+    }
+
 
     // ========================================
     // HARDWARE
@@ -264,7 +332,7 @@ namespace LCD18 {
 
         commandBuf[0] = value
 
-        pins.spiTransfer(
+        profileTransfer(
             commandBuf,
             commandRx
         )
@@ -280,7 +348,7 @@ namespace LCD18 {
 
         commandBuf[0] = value
 
-        pins.spiTransfer(
+        profileTransfer(
             commandBuf,
             commandRx
         )
@@ -293,7 +361,7 @@ namespace LCD18 {
 
         commandBuf[0] = value
 
-        pins.spiTransfer(
+        profileTransfer(
             commandBuf,
             commandRx
         )
@@ -312,7 +380,7 @@ namespace LCD18 {
         coordinateBuf[2] = (last >> 8) & 255
         coordinateBuf[3] = last & 255
 
-        pins.spiTransfer(
+        profileTransfer(
             coordinateBuf,
             coordinateRx
         )
@@ -331,14 +399,19 @@ namespace LCD18 {
 
         configureSPI()
         allOff()
+        pins.digitalWritePin(LCD_CS, 0)
+        selectedWindow(x, y, w, h)
+        pins.digitalWritePin(LCD_CS, 1)
+    }
 
+    function selectedWindow(x: number, y: number, w: number, h: number): void {
+        if (profileOn) profileWindows++
         let x0 = x + 1
         let x1 = x + w
 
         let y0 = y + 2
         let y1 = y + h + 1
 
-        pins.digitalWritePin(LCD_CS, 0)
 
         if (
             x0 != cachedX0 ||
@@ -368,7 +441,6 @@ namespace LCD18 {
 
         selectedCommand(0x2C)
 
-        pins.digitalWritePin(LCD_CS, 1)
     }
 
     function lcdSend(data: Buffer): void {
@@ -383,15 +455,15 @@ namespace LCD18 {
 
         if (data.length == CHUNK) {
 
-            pins.spiTransfer(data, rxBuf)
+            profileTransfer(data, rxBuf)
 
         } else if (data.length == 2) {
 
-            pins.spiTransfer(data, pixelRx)
+            profileTransfer(data, pixelRx)
 
         } else if (data.length == 1) {
 
-            pins.spiTransfer(data, commandRx)
+            profileTransfer(data, commandRx)
 
         } else {
 
@@ -399,7 +471,7 @@ namespace LCD18 {
                 data.length
             )
 
-            pins.spiTransfer(data, receive)
+            profileTransfer(data, receive)
         }
 
         pins.digitalWritePin(LCD_CS, 1)
@@ -456,7 +528,7 @@ namespace LCD18 {
 
         pins.digitalWritePin(RAM_CS, 0)
 
-        pins.spiTransfer(tx, rx)
+        profileTransfer(tx, rx)
 
         pins.digitalWritePin(RAM_CS, 1)
     }
@@ -825,6 +897,190 @@ namespace LCD18 {
     // INTERNAL BULK DRAWING API
     // ========================================
 
+    // Stage 4: four-pixel RGB565 lookup, cached for the current colors.
+    let textRGBTable: Buffer[] = []
+    let textRGBForeground = -1
+    let textRGBBackground = -1
+    let textRGBData: Buffer[] = []
+    let textRGBReceive: Buffer[] = []
+    let textRGBNext = 0
+
+    function textPrepareRGB(fg: number, bg: number): void {
+        if (textRGBForeground == fg && textRGBBackground == bg) return
+        for (let mask = 0; mask < 16; mask++) {
+            if (textRGBTable.length <= mask) textRGBTable.push(pins.createBuffer(8))
+            let entry = textRGBTable[mask]
+            for (let j = 0; j < 4; j++) {
+                let c = (mask & (1 << j)) ? fg : bg
+                entry[2 * j] = c >> 8
+                entry[2 * j + 1] = c & 255
+            }
+        }
+        textRGBForeground = fg
+        textRGBBackground = bg
+    }
+
+    function textRGBSlot(size: number): number {
+        for (let i = 0; i < textRGBData.length; i++) {
+            if (textRGBData[i].length == size) return i
+        }
+        let slot = textRGBNext
+        textRGBNext = 1 - textRGBNext
+        textRGBData[slot] = pins.createBuffer(size)
+        textRGBReceive[slot] = pins.createBuffer(size)
+        return slot
+    }
+
+    // Stage 5: exact-length reusable buffers for transparent rectangles.
+    let textRunData: Buffer[] = []
+    let textRunReceive: Buffer[] = []
+    let textRunColors: number[] = []
+    let textRunNext = 0
+
+    function textRunSend(bytes: number, color: number): void {
+        let slot = -1
+        for (let i = 0; i < textRunData.length; i++) {
+            if (textRunData[i].length == bytes) slot = i
+        }
+        if (slot < 0) {
+            slot = textRunNext
+            textRunNext = (textRunNext + 1) % 8
+            textRunData[slot] = pins.createBuffer(bytes)
+            textRunReceive[slot] = pins.createBuffer(bytes)
+            textRunColors[slot] = -1
+        }
+        if (textRunColors[slot] != color) {
+            solidBuffer(textRunData[slot], color)
+            textRunColors[slot] = color
+        }
+        pins.digitalWritePin(LCD_DC, 1)
+        profileTransfer(textRunData[slot], textRunReceive[slot])
+    }
+
+    //% blockHidden=true
+    export function textRectBegin(color: number): number {
+        if (!initialized) return -1
+        configureSPI()
+        allOff()
+        pins.digitalWritePin(LCD_CS, 0)
+        if (profileOn) profileStrips++
+        return rgb565(color)
+    }
+
+    //% blockHidden=true
+    export function textRectSelected(x: number, y: number, w: number, h: number, fg: number): void {
+        if (fg < 0) return
+        let right = Math.min(W, x + w)
+        let bottom = Math.min(H, y + h)
+        x = Math.max(0, x)
+        y = Math.max(0, y)
+        w = right - x
+        h = bottom - y
+        if (w <= 0 || h <= 0) return
+        selectedWindow(x, y, w, h)
+        textRunSend(w * h * 2, fg)
+    }
+
+    //% blockHidden=true
+    export function textRectEnd(): void {
+        pins.digitalWritePin(LCD_CS, 1)
+    }
+
+    //% blockHidden=true
+    export function textWriteStrip(x: number, y: number, w: number, h: number,
+        ink: Buffer, color: number, solid: boolean, background: number,
+        target: LCDTarget): void {
+        if (!initialized || w <= 0 || h <= 0) return
+        if (x < 0 || y < 0 || x + w > W || y + h > H) return
+        if (profileOn) profileStrips++
+        let fg = rgb565(color)
+        let bg = rgb565(background)
+        if (target == LCDTarget.Screen && solid) {
+            let rgbStart = control.micros()
+            textPrepareRGB(fg, bg)
+            let count = w * h
+            let slot = textRGBSlot(count * 2)
+            let data = textRGBData[slot]
+            let i = 0
+            while (i + 4 <= count) {
+                let bits = (ink[i] ? 1 : 0) |
+                    (ink[i + 1] ? 2 : 0) |
+                    (ink[i + 2] ? 4 : 0) |
+                    (ink[i + 3] ? 8 : 0)
+                data.write(i * 2, textRGBTable[bits])
+                i += 4
+            }
+            while (i < count) {
+                let c = ink[i] ? fg : bg
+                data[2 * i] = c >> 8
+                data[2 * i + 1] = c & 255
+                i++
+            }
+            if (profileOn) profileRGB += control.micros() - rgbStart
+            window(x, y, w, h)
+            configureSPI()
+            allOff()
+            pins.digitalWritePin(LCD_DC, 1)
+            pins.digitalWritePin(LCD_CS, 0)
+            profileTransfer(data, textRGBReceive[slot])
+            pins.digitalWritePin(LCD_CS, 1)
+        } else if (target == LCDTarget.Screen) {
+            // Keep LCD selected throughout the strip; SRAM remains deselected.
+            configureSPI()
+            allOff()
+            pins.digitalWritePin(LCD_CS, 0)
+            for (let row = 0; row < h; row++) {
+                let col = 0
+                while (col < w) {
+                    if (!ink[row * w + col]) { col++; continue }
+                    let first = col
+                    while (col < w && ink[row * w + col]) col++
+                    let end = row + 1
+                    while (end < h) {
+                        let ok = true
+                        for (let j = first; j < col; j++) {
+                            if (!ink[end * w + j]) ok = false
+                        }
+                        if (!ok) break
+                        end++
+                    }
+                    selectedWindow(x + first, y + row, col - first, end - row)
+                    textRunSend((col - first) * (end - row) * 2, fg)
+                    for (let r = row; r < end; r++) {
+                        for (let j = first; j < col; j++) ink[r * w + j] = 0
+                    }
+                }
+            }
+            pins.digitalWritePin(LCD_CS, 1)
+        } else if (validMemory(target)) {
+            let data = pins.createBuffer(w * 2)
+            let firstByte = x >> 3
+            let masks = pins.createBuffer(((x + w - 1) >> 3) - firstByte + 1)
+            for (let row = 0; row < h; row++) {
+                let any = solid
+                for (let j = 0; j < w; j++) if (ink[row * w + j]) any = true
+                if (!any) continue
+                let addr = pixelAddress(target, x, y + row)
+                let ma = maskBase(target) + (y + row) * 20 + firstByte
+                if (!solid) ramRead(addr, data)
+                ramRead(ma, masks)
+                for (let j = 0; j < w; j++) {
+                    let on = ink[row * w + j] != 0
+                    if (on || solid) {
+                        let c = on ? fg : bg
+                        data[j * 2] = c >> 8
+                        data[j * 2 + 1] = c & 255
+                        let k = ((x + j) >> 3) - firstByte
+                        masks[k] = masks[k] | (1 << ((x + j) & 7))
+                    }
+                }
+                ramWrite(addr, data)
+                ramWrite(ma, masks)
+                markDirty(target, x, y + row, w, 1)
+            }
+        }
+    }
+
     export function fastRectangle(
         x: number,
         y: number,
@@ -1093,7 +1349,7 @@ namespace LCD18 {
         pixelBuf[0] = 0x01
         pixelBuf[1] = 0x40
 
-        pins.spiTransfer(
+        profileTransfer(
             pixelBuf,
             pixelRx
         )
